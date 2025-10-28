@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UNO Card Game (Single File - With UNO Call)</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <style>
+        /* Custom CSS para sa hitsura ng UNO Card */
+        .uno-card {
+            width: 80px;
+            height: 120px;
+            border-radius: 10px;
+            margin: 5px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: white;
+            cursor: pointer;
+            box-shadow: 2px 2px 5px rgba(0, 0, 0, 0.3);
+            transition: transform 0.1s, opacity 0.3s;
+            position: relative;
+        }
+
+        .uno-card:hover:not(.disabled) {
+            transform: translateY(-5px);
+        }
+
+        .uno-card.disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* Specific Card Colors */
+        .red { background-color: #e74c3c; }
+        .blue { background-color: #3498db; }
+        .green { background-color: #2ecc71; }
+        .yellow { background-color: #f1c40f; }
+        .wild { background-color: #34495e; } /* Black for Wild/Wild Draw 4 */
+
+        .placeholder-card {
+            background-color: #ccc;
+            color: #333;
+            font-size: 1rem;
+            font-weight: normal;
+            text-align: center;
+        }
+        
+        .card-slot {
+            width: 100px;
+            height: 140px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* Styling para sa Card Value/Text */
+        .card-value {
+            font-size: 1.2rem;
+            text-align: center;
+            line-height: 1.1;
+        }
+
+        /* Overlay para sa Wild Card Color Selection */
+        #color-picker-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: none; /* Default: Hidden */
+            justify-content: center;
+            align-items: center;
+            z-index: 1050;
+        }
+
+        #color-picker {
+            background-color: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.5);
+            text-align: center;
+        }
+
+        .color-choice {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            margin: 10px;
+            cursor: pointer;
+            border: 5px solid transparent;
+            transition: border 0.2s;
+        }
+
+        .color-choice:hover {
+            border: 5px solid #333;
+        }
+        
+        .computer-hand-placeholder {
+            min-height: 50px;
+            border: 1px dashed #ccc;
+            background-color: #f8f9fa;
+            color: #6c757d;
+            padding: 10px;
+            margin-bottom: 20px;
+        }
+
+        .current-player-indicator {
+            border: 3px solid gold;
+            padding: 5px;
+            border-radius: 5px;
+            box-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container my-4">
+        <h1 class="text-center mb-4">UNO Card Game 🃏</h1>
+        
+        <div class="row mb-3 justify-content-center">
+            <div class="col-md-4">
+                <label for="player-count-select" class="form-label">Total Players (1 Human + AI):</label>
+                <select id="player-count-select" class="form-select">
+                    <option value="2">2 Players (You + 1 AI)</option>
+                    <option value="3">3 Players (You + 2 AI)</option>
+                    <option value="4" selected>4 Players (You + 3 AI)</option>
+                </select>
+            </div>
+            <div class="col-md-4 d-grid">
+                <button id="start-game-btn" class="btn btn-success mt-4">Start New Game</button>
+            </div>
+        </div>
+        
+        <hr>
+
+        <div id="computer-hands-container" class="row text-center mb-4 justify-content-center">
+            </div>
+
+        <div class="row text-center mb-4">
+            <div class="col-6 mx-auto">
+                <p class="mb-1">Current Card:</p>
+                <div id="discard-pile" class="card-slot mx-auto border p-1 d-flex justify-content-center align-items-center">
+                    <div id="top-card" class="uno-card placeholder-card">Start Game</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row text-center mb-4">
+             <div class="col-12">
+                <div id="game-status" class="alert alert-info">Select players and press "Start New Game" to begin!</div>
+            </div>
+        </div>
+
+        <hr>
+
+        <div class="row">
+            <div class="col-12">
+                <h3 id="player-label" class="text-center">Your Hand (Player 1) 👋</h3>
+                <div id="player-hand" class="d-flex justify-content-center flex-wrap border p-3 rounded bg-light">
+                    </div>
+                <div class="text-center mt-3">
+                    <button id="draw-card-btn" class="btn btn-primary btn-lg" disabled>Draw Card</button>
+                    <button id="pass-turn-btn" class="btn btn-warning btn-lg" disabled>Pass Turn</button>
+                    <button id="call-uno-btn" class="btn btn-danger btn-lg" disabled>🚨 Call UNO! 🚨</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <div id="color-picker-overlay">
+        <div id="color-picker">
+            <h4>Choose a Color for the Wild Card:</h4>
+            <div class="d-flex justify-content-center">
+                <div class="color-choice red" data-color="red"></div>
+                <div class="color-choice blue" data-color="blue"></div>
+                <div class="color-choice green" data-color="green"></div>
+                <div class="color-choice yellow" data-color="yellow"></div>
+            </div>
+        </div>
+    </div>
+
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <script>
+        // --- Global Variables ---
+        const COLORS = ['red', 'blue', 'green', 'yellow'];
+        const SPECIALS = ['Skip', 'Reverse', 'Draw Two']; 
+        let deck = [];
+        let players = []; 
+        let discardPile = []; 
+        let isGameActive = false;
+        let currentPlayerIndex = 0;
+        let direction = 1;
+        let drawnCardPlayed = false;
+
+        // --- DOM Elements ---
+        const playerHandEl = document.getElementById('player-hand');
+        const topCardEl = document.getElementById('top-card');
+        const drawCardBtn = document.getElementById('draw-card-btn');
+        const passTurnBtn = document.getElementById('pass-turn-btn');
+        const callUnoBtn = document.getElementById('call-uno-btn'); // NEW ELEMENT
+        const startGameBtn = document.getElementById('start-game-btn');
+        const gameStatusEl = document.getElementById('game-status');
+        const playerCountSelect = document.getElementById('player-count-select');
+        const computerHandsContainer = document.getElementById('computer-hands-container');
+        const playerLabelEl = document.getElementById('player-label');
+
+        const colorPickerOverlay = document.getElementById('color-picker-overlay');
+        const colorChoices = document.querySelectorAll('.color-choice');
+        let cardToPlayAfterColorPick = null; 
+
+        // --- Core Game Logic Functions ---
+        
+        function createDeck() {
+            deck = [];
+            for (let color of COLORS) {
+                deck.push({ color: color, value: '0', type: 'number', display: '0' });
+                for (let i = 1; i <= 9; i++) {
+                    deck.push({ color: color, value: String(i), type: 'number', display: String(i) });
+                    deck.push({ color: color, value: String(i), type: 'number', display: String(i) });
+                }
+                for (let special of SPECIALS) {
+                    let display = special.replace(' ', '<br>');
+                    deck.push({ color: color, value: special, type: 'action', display: display });
+                    deck.push({ color: color, value: special, type: 'action', display: display });
+                }
+            }
+            for (let i = 0; i < 4; i++) {
+                deck.push({ color: 'wild', value: 'Wild', type: 'wild', display: 'WILD' });
+                deck.push({ color: 'wild', value: 'Draw Four', type: 'wild', display: '+4' });
+            }
+            shuffleDeck();
+        }
+
+        function shuffleDeck() {
+            for (let i = deck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [deck[i], deck[j]] = [deck[j], deck[i]]; 
+            }
+        }
+
+        function drawCard() {
+            if (deck.length === 0) {
+                let topCard = discardPile.shift(); 
+                deck = discardPile;
+                shuffleDeck();
+                discardPile = [];
+                discardPile.unshift(topCard); 
+                gameStatusEl.textContent = "Deck reshuffled! You drew a card.";
+            }
+            return deck.pop();
+        }
+
+        // --- Rendering Functions ---
+
+        function renderComputerHands() {
+            computerHandsContainer.innerHTML = '';
+            // Player 0 (Human) ay hindi kasama
+            for (let i = 1; i < players.length; i++) {
+                const ai = players[i];
+                const activeClass = (currentPlayerIndex === i) ? 'current-player-indicator' : '';
+                const handEl = document.createElement('div');
+                handEl.className = 'col-md-3';
+                handEl.innerHTML = `
+                    <div class="computer-hand-placeholder ${activeClass}">
+                        <p class="mb-0">Player ${ai.id + 1} (AI) ${ai.hand.length === 1 ? '🚨' : ''}</p>
+                        <p class="mb-0">Cards: <strong>${ai.hand.length}</strong></p>
+                    </div>
+                `;
+                computerHandsContainer.appendChild(handEl);
+            }
+        }
+
+        function renderHumanHand() {
+            const humanPlayer = players[0];
+            const humanHand = humanPlayer.hand;
+            playerHandEl.innerHTML = '';
+            
+            const isMyTurn = currentPlayerIndex === 0;
+            playerLabelEl.className = 'text-center' + (isMyTurn ? ' current-player-indicator' : '');
+
+            humanHand.forEach((card, index) => {
+                const cardDiv = document.createElement('div');
+                cardDiv.className = `uno-card ${card.color} ${card.type}`;
+                cardDiv.innerHTML = `<span class="card-value">${card.display}</span>`;
+                cardDiv.dataset.index = index; 
+
+                const isValid = isMyTurn && canPlayCard(card);
+                
+                if (isValid) {
+                    cardDiv.addEventListener('click', () => playCard(index));
+                } else {
+                    cardDiv.classList.add('disabled');
+                }
+
+                playerHandEl.appendChild(cardDiv);
+            });
+            
+            drawCardBtn.disabled = !isMyTurn || drawnCardPlayed;
+            passTurnBtn.disabled = !isMyTurn || !drawnCardPlayed;
+            
+            // Enable UNO Call button if it's NOT the human's turn
+            callUnoBtn.disabled = isMyTurn || !isGameActive; 
+        }
+
+        function renderTopCard() {
+            const topCard = discardPile[0];
+            if (topCard) {
+                const displayColor = topCard.nextColor || topCard.color; 
+                
+                topCardEl.className = `uno-card ${displayColor} ${topCard.type}`;
+                topCardEl.innerHTML = `<span class="card-value">${topCard.display}</span>`;
+            } else {
+                topCardEl.className = `uno-card placeholder-card`;
+                topCardEl.textContent = "Start Game";
+            }
+        }
+
+        // --- UNO Call Logic ---
+
+        /**
+         * Chinishe-check kung may player na may 1 card pero hindi nag-UNO.
+         * Kailangan:
+         * 1. Hindi Human Player ang kasalukuyang naglalaro.
+         * 2. Ang player BAGO ang kasalukuyang naglalaro (prevPlayer) ang tinutukoy.
+         */
+        function playerHasOneCard() {
+            // Kunin ang index ng player na naglaro bago ang current player
+            let prevIndex = (currentPlayerIndex - direction) % players.length;
+            if (prevIndex < 0) prevIndex += players.length;
+            
+            const prevPlayer = players[prevIndex];
+            
+            // Ang `calledUno` flag ang magsasabi kung sinigaw ba niya ang UNO.
+            // Para sa AI, ginagamit natin ang `hand.length === 1` condition.
+            
+            // Sa simpleng implementasyon na ito, aalisin muna natin ang AI UNO call logic.
+            // Magfo-focus tayo sa AI na hindi *tumatawag* ng UNO at sa Human na *tumatawag*.
+            
+            // Para mas simple: I-check kung may player na may 1 card.
+            // TANDAAN: Sa tunay na laro, ang penalty ay applicable lang sa player na NAGAWA lang ang 1 card niya.
+            
+            // Para maging playable: Titingnan lang natin ang **LAHAT** ng kalaban (AI).
+            
+            for (let i = 1; i < players.length; i++) {
+                // Ignore the player whose turn it is
+                if (i === currentPlayerIndex) continue;
+                
+                // If an AI player has 1 card left, and the human hasn't called UNO yet
+                if (players[i].hand.length === 1 && !players[i].calledUno) {
+                    return players[i]; // Return the player to be penalized
+                }
+            }
+            
+            return null; // Walang pwedeng tawagin
+        }
+        
+        function handleCallUno() {
+            if (!isGameActive || currentPlayerIndex === 0) return; // Only call UNO during AI turns
+            
+            const penalizedPlayer = playerHasOneCard();
+            
+            if (penalizedPlayer) {
+                // Penalty: Draw 2 cards
+                penalizedPlayer.hand.push(drawCard(), drawCard());
+                gameStatusEl.textContent = `🚨 Player 1 (You) called UNO on Player ${penalizedPlayer.id + 1}! Player ${penalizedPlayer.id + 1} draws 2 cards.`;
+                
+                // Clear the UNO state
+                penalizedPlayer.calledUno = false; 
+                
+                renderComputerHands(); // Update AI card count
+            } else {
+                gameStatusEl.textContent = "You called UNO incorrectly! No one had exactly 1 card left.";
+            }
+        }
+
+        // --- Game Flow Functions ---
+        
+        function canPlayCard(card) {
+            // ... (Same as before)
+            const topCard = discardPile[0];
+            if (!topCard) return true; 
+
+            if (card.type === 'wild') return true; 
+
+            const requiredColor = topCard.nextColor || topCard.color; 
+            
+            if (card.color === requiredColor) return true;
+            if (card.value === topCard.value) return true;
+
+            return false;
+        }
+
+        function playCard(index) {
+            if (!isGameActive || currentPlayerIndex !== 0) return;
+
+            const playedCard = players[0].hand[index];
+            
+            if (!canPlayCard(playedCard)) {
+                gameStatusEl.textContent = "Invalid move. Card must match color or value of top card.";
+                return;
+            }
+
+            if (playedCard.type === 'wild') {
+                cardToPlayAfterColorPick = index;
+                showColorPicker();
+                return; 
+            }
+
+            // Before playing the card, check if the human needs to call UNO for themselves
+            if (players[0].hand.length === 2) {
+                // Sa tunay na laro, kailangan ng button para sa Human na "Sigawin ang UNO"
+                // Pero para sa simpleng implementasyon: Mag-pop up ng prompt
+                if (!confirm("🚨 You have 2 cards, play this and you'll have 1! Do you want to call UNO?")) {
+                    players[0].calledUno = false; // Player CHOSE not to call UNO
+                } else {
+                    players[0].calledUno = true; // Player CHOSE to call UNO
+                }
+            } else {
+                 players[0].calledUno = false; // Reset status if not down to 1 card
+            }
+
+            // Normal Play
+            players[0].hand.splice(index, 1);
+            discardPile.unshift(playedCard); 
+            drawnCardPlayed = false;
+            
+            gameStatusEl.textContent = `You played a ${playedCard.color} ${playedCard.value}.`;
+
+            renderTopCard();
+            checkForWin(0);
+            
+            if (isGameActive) {
+                applyCardEffect(playedCard);
+                setTimeout(nextTurn, 1500); 
+            } else {
+                renderHumanHand();
+            }
+        }
+        
+        function playWildCard(index, chosenColor) {
+            const playedCard = players[0].hand[index];
+            
+            // UNO check before splicing
+            if (players[0].hand.length === 2) {
+                 if (!confirm("🚨 You have 2 cards, play this and you'll have 1! Do you want to call UNO?")) {
+                    players[0].calledUno = false; 
+                } else {
+                    players[0].calledUno = true; 
+                }
+            } else {
+                 players[0].calledUno = false; 
+            }
+            
+            players[0].hand.splice(index, 1);
+            
+            playedCard.nextColor = chosenColor; 
+            
+            discardPile.unshift(playedCard); 
+            drawnCardPlayed = false;
+            
+            gameStatusEl.textContent = `You played a ${playedCard.value} and chose ${chosenColor.toUpperCase()}.`;
+
+            renderTopCard();
+            checkForWin(0);
+            
+            if (isGameActive) {
+                applyCardEffect(playedCard);
+                setTimeout(nextTurn, 1500); 
+            } else {
+                renderHumanHand();
+            }
+        }
+        
+        function applyCardEffect(card) {
+            if (card.value === 'Reverse') {
+                direction *= -1;
+                gameStatusEl.textContent += " The direction is reversed!";
+            } else if (card.value === 'Skip') {
+                nextPlayer(); 
+                gameStatusEl.textContent += " Next player is skipped!";
+            } else if (card.value === 'Draw Two') {
+                nextPlayer(); 
+                const targetPlayer = players[currentPlayerIndex];
+                targetPlayer.hand.push(drawCard(), drawCard());
+                gameStatusEl.textContent += ` Player ${targetPlayer.id + 1} draws two cards!`;
+            } else if (card.value === 'Draw Four') {
+                nextPlayer(); 
+                const targetPlayer = players[currentPlayerIndex];
+                targetPlayer.hand.push(drawCard(), drawCard(), drawCard(), drawCard());
+                gameStatusEl.textContent += ` Player ${targetPlayer.id + 1} draws four cards!`;
+            }
+        }
+        
+        function nextPlayer() {
+            // Check for UNO Penalty on the player who just finished their turn
+            const previousPlayerIndex = currentPlayerIndex;
+            
+            // Move to the next player
+            currentPlayerIndex = (currentPlayerIndex + direction) % players.length;
+            if (currentPlayerIndex < 0) {
+                currentPlayerIndex = players.length - 1;
+            }
+            
+            // Check for UNO Call penalty for the player who just played/passed
+            const prevPlayer = players[previousPlayerIndex];
+            
+            // Check lang kung nanalo na sila, kung hindi, check if they failed to call UNO
+            if (prevPlayer.hand.length === 1 && !prevPlayer.calledUno) {
+                // If it's the human who missed the call, we wait for an AI to call it (not implemented)
+                // If it's an AI who missed the call, the AI should be penalized by the Human (via call-uno-btn)
+                gameStatusEl.textContent += ` Player ${prevPlayer.id + 1} may have forgotten to call UNO!`;
+            }
+        }
+        
+        function nextTurn() {
+            // ... (Same as before)
+            // Reset UNO call state for the player whose turn it is (they're no longer the "previous" player)
+            players.forEach(p => p.calledUno = false);
+            
+            // Move to the next player first
+            nextPlayer();
+            drawnCardPlayed = false; // Reset
+            
+            if (currentPlayerIndex === 0) {
+                gameStatusEl.textContent = "It's your turn (Player 1)!";
+                renderHumanHand();
+                renderComputerHands();
+            } else {
+                renderHumanHand(); // Update lang ang indicator sa kamay
+                renderComputerHands(); // Update ang indicator sa AI hands
+                gameStatusEl.textContent = `Player ${currentPlayerIndex + 1} (AI) is thinking...`;
+                setTimeout(computerTurn, 1500);
+            }
+        }
+        
+        function computerTurn() {
+            if (!isGameActive || currentPlayerIndex === 0) return;
+            
+            const aiPlayer = players[currentPlayerIndex];
+            const playableCards = aiPlayer.hand.filter(card => canPlayCard(card));
+            
+            let playedCard = null;
+            
+            if (playableCards.length > 0) {
+                // AI Logic for UNO call
+                if (aiPlayer.hand.length === 2) {
+                    aiPlayer.calledUno = true; // AI "calls" UNO
+                }
+
+                playedCard = playableCards[0];
+                const cardIndex = aiPlayer.hand.indexOf(playedCard);
+                aiPlayer.hand.splice(cardIndex, 1);
+                discardPile.unshift(playedCard);
+                
+                gameStatusEl.textContent = `Player ${aiPlayer.id + 1} played a card.`;
+                
+                if (aiPlayer.hand.length === 1 && aiPlayer.calledUno) {
+                     gameStatusEl.textContent += ` Player ${aiPlayer.id + 1} called UNO!`;
+                }
+
+                // Wild Card AI: Pumili ng random na kulay
+                if (playedCard.type === 'wild') {
+                    const chosenColor = COLORS[Math.floor(Math.random() * COLORS.length)];
+                    playedCard.nextColor = chosenColor;
+                    gameStatusEl.textContent += ` They chose ${chosenColor.toUpperCase()}.`;
+                }
+                
+                renderTopCard();
+                checkForWin(aiPlayer.id);
+                applyCardEffect(playedCard);
+                
+            } else {
+                // Walang playable card, mag-draw
+                const newCard = drawCard();
+                aiPlayer.hand.push(newCard);
+                gameStatusEl.textContent = `Player ${aiPlayer.id + 1} drew a card.`;
+                
+                // I-check kung puwedeng i-play ang bagong card
+                if (canPlayCard(newCard)) {
+                    // AI Logic for UNO call
+                    if (aiPlayer.hand.length === 2) {
+                        aiPlayer.calledUno = true;
+                    }
+                    
+                    const cardIndex = aiPlayer.hand.length - 1; 
+                    aiPlayer.hand.splice(cardIndex, 1);
+                    discardPile.unshift(newCard);
+                    playedCard = newCard;
+                    
+                    gameStatusEl.textContent += ` And played it!`;
+                    
+                    if (aiPlayer.hand.length === 1 && aiPlayer.calledUno) {
+                         gameStatusEl.textContent += ` Player ${aiPlayer.id + 1} called UNO!`;
+                    }
+
+
+                    // Wild Card AI
+                    if (playedCard.type === 'wild') {
+                        const chosenColor = COLORS[Math.floor(Math.random() * COLORS.length)];
+                        playedCard.nextColor = chosenColor;
+                        gameStatusEl.textContent += ` They chose ${chosenColor.toUpperCase()}.`;
+                    }
+                    
+                    renderTopCard();
+                    checkForWin(aiPlayer.id);
+                    applyCardEffect(playedCard);
+                    
+                } else {
+                    gameStatusEl.textContent += ` And passed.`;
+                }
+            }
+            
+            if (isGameActive) {
+                setTimeout(nextTurn, 1500);
+            } else {
+                renderComputerHands();
+            }
+        }
+
+        function checkForWin(playerId) {
+            const player = players.find(p => p.id === playerId);
+            if (player && player.hand.length === 0) {
+                // Check if the player called UNO correctly (only matters if they had 1 card)
+                // Since this is the winning move, the UNO call rule is slightly different:
+                // If they forgot, they are penalized, and another player wins.
+                
+                if (playerId === 0 && !player.calledUno && players.length > 1) {
+                    // Simplified Human Fail: If human wins but didn't call UNO, AI should call it.
+                    // Instead of creating AI logic to call it, we'll penalize the human automatically here for simplicity.
+                    // In a real game, another player must be able to call it *before* the next card is played.
+                    player.hand.push(drawCard(), drawCard());
+                    gameStatusEl.textContent = "You forgot to call UNO! You draw 2 cards. Game continues.";
+                    renderHumanHand();
+                    return; 
+                }
+                
+                gameStatusEl.classList.remove('alert-info');
+                gameStatusEl.classList.add('alert-success');
+                gameStatusEl.innerHTML = `🏆 **Player ${playerId + 1} Wins!** 🏆`;
+                isGameActive = false;
+                drawCardBtn.disabled = true;
+                passTurnBtn.disabled = true;
+                callUnoBtn.disabled = true;
+                startGameBtn.textContent = "Play Again";
+            } 
+        }
+
+        // 13. Simulan ang laro
+        function startGame() {
+            isGameActive = true;
+            drawnCardPlayed = false;
+            currentPlayerIndex = 0;
+            direction = 1;
+            gameStatusEl.classList.remove('alert-success');
+            gameStatusEl.classList.add('alert-info');
+            startGameBtn.textContent = "Restart Game";
+
+            createDeck();
+            discardPile = [];
+            players = [];
+            
+            const totalPlayers = parseInt(playerCountSelect.value);
+            
+            // Player Setup
+            for (let i = 0; i < totalPlayers; i++) {
+                players.push({ 
+                    id: i, 
+                    hand: [], 
+                    type: i === 0 ? 'human' : 'ai',
+                    calledUno: false // New flag for UNO call status
+                });
+            }
+
+            // Magbigay ng 7 cards sa bawat player
+            for (let i = 0; i < 7; i++) {
+                players.forEach(p => p.hand.push(drawCard()));
+            }
+
+            // Ilagay ang unang card
+            let startCard = drawCard();
+            while (startCard.type === 'wild') {
+                deck.push(startCard); 
+                shuffleDeck();
+                startCard = drawCard();
+            }
+            discardPile.push(startCard);
+
+            renderTopCard();
+            renderHumanHand();
+            renderComputerHands();
+            gameStatusEl.textContent = "Game started! Your turn (Player 1).";
+        }
+        
+        // --- Wild Card Picker ---
+
+        function showColorPicker() {
+            colorPickerOverlay.style.display = 'flex';
+        }
+        
+        function hideColorPicker(chosenColor) {
+            colorPickerOverlay.style.display = 'none';
+            if (chosenColor && cardToPlayAfterColorPick !== null) {
+                playWildCard(cardToPlayAfterColorPick, chosenColor);
+                cardToPlayAfterColorPick = null;
+            }
+        }
+        
+        // --- Draw/Pass Handlers ---
+
+        function handleDrawCard() {
+            if (!isGameActive || currentPlayerIndex !== 0 || drawnCardPlayed) return;
+
+            const humanPlayer = players[0];
+            const newCard = drawCard();
+            humanPlayer.hand.push(newCard);
+            drawnCardPlayed = true; 
+            gameStatusEl.textContent = `You drew a card. You can play it now or pass.`;
+            
+            renderHumanHand();
+        }
+        
+        function handlePassTurn() {
+            if (!isGameActive || currentPlayerIndex !== 0 || !drawnCardPlayed) return;
+
+            gameStatusEl.textContent = "Turn passed."; 
+            setTimeout(nextTurn, 500);
+        }
+
+        // --- Event Listeners ---
+        startGameBtn.addEventListener('click', startGame);
+        drawCardBtn.addEventListener('click', handleDrawCard);
+        passTurnBtn.addEventListener('click', handlePassTurn);
+        callUnoBtn.addEventListener('click', handleCallUno); // NEW EVENT LISTENER
+
+        // Color Picker Listeners
+        colorChoices.forEach(choice => {
+            choice.addEventListener('click', (e) => {
+                const chosenColor = e.target.dataset.color;
+                hideColorPicker(chosenColor);
+            });
+        });
+
+        // --- Initialization ---
+        renderTopCard(); 
+        
+    </script>
+</body>
+</html>
